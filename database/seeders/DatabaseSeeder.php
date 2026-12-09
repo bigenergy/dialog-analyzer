@@ -2,22 +2,22 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // Всё или ничего: если сидер упадёт посередине, база останется пустой
+        // и demo:seed-if-empty при следующем старте контейнера попробует снова.
+        DB::transaction(fn () => $this->call([
+            UserSeeder::class,
+            AnalysisRuleSeeder::class,
+            DemoDialogSeeder::class,
+        ]));
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        // Демо-данные анализируются сразу, не дожидаясь воркера очереди.
+        $this->command?->call('dialogs:analyze');
     }
 }
