@@ -4,6 +4,8 @@
 
 Стек: Laravel 12, PostgreSQL 17, Vue 3 + TypeScript (Inertia), Tailwind, Docker Compose.
 
+Демо: https://rocketmeet.ru — войти можно кнопками демо-пользователей на странице входа. Данные общие для всех посетителей: если правила кто-то поменял, исходный набор восстанавливает `docker compose down -v && docker compose up -d`.
+
 ## Запуск
 
 ```bash
