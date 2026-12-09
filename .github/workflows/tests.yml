@@ -10,9 +10,36 @@ on:
       - develop
       - main
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
+
+    # Тесты идут на PostgreSQL, как и приложение: jsonb, CHECK-ограничения, ilike и NULLS LAST
+    # на SQLite не проверить. Имя базы с суффиксом _test требует tests/TestCase.php.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: dialogs_test
+          POSTGRES_USER: dialogs
+          POSTGRES_PASSWORD: dialogs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dialogs -d dialogs_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    # Имя базы, ключ и драйверы для тестов заданы в phpunit.xml, здесь только подключение к сервису.
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: dialogs
+      DB_PASSWORD: dialogs
 
     steps:
       - name: Checkout
@@ -23,7 +50,8 @@ jobs:
         with:
           php-version: 8.4
           tools: composer:v2
-          coverage: xdebug
+          extensions: pdo_pgsql
+          coverage: none
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -31,26 +59,20 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install Node Dependencies
-        run: npm ci
-
-      - name: Create SQLite Database
-        run: touch database/database.sqlite
-
       - name: Install Dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+        run: |
+          composer install --no-interaction --prefer-dist --optimize-autoloader
+          npm ci
 
-      - name: Copy Environment File
-        run: cp .env.example .env
-
-      - name: Generate Application Key
-        run: php artisan key:generate
-
-      - name: Publish Ziggy Configuration
-        run: php artisan ziggy:generate
-
+      # Страницы Inertia рендерят шаблон с @vite: тестам нужен манифест сборки.
       - name: Build Assets
         run: npm run build
 
+      - name: Static Analysis
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+      # Пустой .env, как в Docker-образе: настройки приходят из окружения и phpunit.xml.
       - name: Tests
-        run: ./vendor/bin/phpunit
+        run: |
+          touch .env
+          php artisan test

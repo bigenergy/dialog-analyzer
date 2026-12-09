@@ -28,7 +28,7 @@ docker compose exec app php artisan test
 docker compose exec app php -d memory_limit=1G vendor/bin/phpstan analyse
 ```
 
-Фронтенд проверяется `vue-tsc --noEmit`, ESLint и Prettier, PHP-код форматируется Pint.
+Фронтенд проверяется `vue-tsc --noEmit`, ESLint и Prettier, PHP-код форматируется Pint. Всё это запускает GitHub Actions на каждый push: тесты на PostgreSQL 17 в сервис-контейнере, Larastan, а линтеры в режиме проверки, без автоисправления.
 
 ## Что есть в интерфейсе
 
