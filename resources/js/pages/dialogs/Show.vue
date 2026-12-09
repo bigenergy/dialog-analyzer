@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime, formatDay, formatTime, isSameDay, plural } from '@/lib/format';
+import { dialogsListUrl } from '@/lib/navigation';
 import { severityClasses } from '@/lib/severity';
 import type { BreadcrumbItem, Dialog, DialogEvent, Message } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
@@ -19,8 +20,11 @@ const props = defineProps<{
 
 const title = computed(() => props.dialog.title ?? `Диалог №${props.dialog.id}`);
 
+// Возврат к списку с теми же фильтрами, с которыми пользователь открыл диалог.
+const listUrl = dialogsListUrl();
+
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Диалоги', href: '/dialogs' },
+    { title: 'Диалоги', href: listUrl },
     { title: props.dialog.title ?? `Диалог №${props.dialog.id}`, href: `/dialogs/${props.dialog.id}` },
 ];
 
@@ -31,7 +35,7 @@ function humanizeMinutes(total: number): string {
     const days = Math.floor(total / 1440);
     const hours = Math.floor((total % 1440) / 60);
     const minutes = total % 60;
-    return [days && `${days} д`, hours && `${hours} ч`, !days && minutes && `${minutes} мин`].filter(Boolean).join(' ');
+    return [days && `${days} дн.`, hours && `${hours} ч`, !days && minutes && `${minutes} мин`].filter(Boolean).join(' ');
 }
 
 const timeline = computed(() =>
@@ -100,7 +104,7 @@ const reanalyze = () => {
         <div class="flex flex-col gap-6 p-4 md:p-6">
             <header class="flex flex-wrap items-start justify-between gap-4">
                 <div class="space-y-2">
-                    <Link :href="route('dialogs.index')" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                    <Link :href="listUrl" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                         <ArrowLeft class="size-4" />
                         Все диалоги
                     </Link>
@@ -180,11 +184,15 @@ const reanalyze = () => {
                 </section>
 
                 <!-- События анализа -->
-                <aside class="flex flex-col gap-3 lg:sticky lg:top-4" aria-label="Замечания">
+                <!-- На телефоне замечания идут перед перепиской; на широком экране — колонка справа со своей прокруткой -->
+                <aside
+                    class="order-first flex flex-col gap-3 lg:sticky lg:top-4 lg:order-none lg:max-h-[calc(100svh-2rem)] lg:overflow-y-auto lg:pr-1"
+                    aria-label="Замечания"
+                >
                     <div class="flex items-baseline justify-between">
                         <h2 class="font-semibold">Замечания</h2>
                         <span class="text-sm text-muted-foreground">
-                            {{ events.length }} {{ plural(events.length, ['событие', 'события', 'событий']) }}
+                            {{ events.length }} {{ plural(events.length, ['замечание', 'замечания', 'замечаний']) }}
                         </span>
                     </div>
 
@@ -210,20 +218,21 @@ const reanalyze = () => {
                         ]"
                         @click="selectEvent(event)"
                     >
-                        <div class="mb-2 flex items-center justify-between gap-2">
+                        <!-- Внутри <button> допустимы только строчные элементы, поэтому span с display:block/flex -->
+                        <span class="mb-2 flex items-center justify-between gap-2">
                             <span class="font-medium">{{ event.rule.name }}</span>
                             <SeverityBadge :severity="event.severity" />
-                        </div>
-                        <p class="text-sm">{{ event.summary }}</p>
-                        <p v-if="event.rule.description" class="mt-2 text-xs text-muted-foreground">{{ event.rule.description }}</p>
-                        <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        </span>
+                        <span class="block text-sm">{{ event.summary }}</span>
+                        <span v-if="event.rule.description" class="mt-2 block text-xs text-muted-foreground">{{ event.rule.description }}</span>
+                        <span class="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                             <span>Правило</span>
                             <Badge class="bg-muted font-mono font-normal text-muted-foreground">{{ event.rule.code }}</Badge>
                             <template v-if="event.message_positions.length">
                                 <span>· сообщения</span>
                                 <span class="font-medium text-foreground">{{ event.message_positions.map((p) => `№${p}`).join(', ') }}</span>
                             </template>
-                        </div>
+                        </span>
                     </button>
                 </aside>
             </div>

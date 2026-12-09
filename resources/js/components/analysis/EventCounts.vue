@@ -19,8 +19,9 @@ const items = computed(() => severityOrder.filter((s) => props.counts[s] > 0));
                 severityClasses[severity].badge,
             ]"
         >
-            <span :class="['size-1.5 rounded-full', severityClasses[severity].dot]" />
+            <span :class="['size-1.5 rounded-full', severityClasses[severity].dot]" aria-hidden="true" />
             {{ counts[severity] }}
+            <span class="sr-only">— {{ severityLabels[severity].toLowerCase() }} критичность</span>
         </span>
     </div>
     <span v-else class="text-xs text-muted-foreground">нет замечаний</span>

@@ -41,5 +41,9 @@ const items = computed(() =>
             <dd v-else>{{ item.text }}</dd>
         </div>
     </dl>
+    <!-- Детектор удалён из кода: показываем параметры как есть, чтобы их было видно -->
+    <pre v-else-if="!detector && Object.keys(params).length" class="whitespace-pre-wrap break-all font-mono text-xs text-muted-foreground">{{
+        JSON.stringify(params, null, 1)
+    }}</pre>
     <p v-else class="text-xs text-muted-foreground">Без параметров</p>
 </template>

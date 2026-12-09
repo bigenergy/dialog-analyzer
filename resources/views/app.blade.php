@@ -6,8 +6,14 @@
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
-        <link rel="preconnect" href="https://fonts.bunny.net">
-        <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
+        {{-- Тема ставится до загрузки скриптов, чтобы при тёмной теме не было белой вспышки --}}
+        <script>
+            (function () {
+                var saved = localStorage.getItem('appearance') || 'system';
+                var dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', dark);
+            })();
+        </script>
 
         @routes
         @vite(['resources/js/app.ts'])

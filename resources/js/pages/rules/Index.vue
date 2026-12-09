@@ -23,10 +23,16 @@ const detectorsByKey = computed(() => Object.fromEntries(props.detectors.map((d)
 const enabledCount = computed(() => props.rules.filter((r) => r.is_enabled).length);
 
 const toggling = ref<number | null>(null);
-const toggle = (rule: AnalysisRule) => {
+
+// Отправляем нужное состояние, а не «переключить»: в устаревшей вкладке нажатие «Включить» не выключит правило.
+// Переключатель не блокируется на время запроса, чтобы не терялся фокус клавиатуры; повторные нажатия игнорируются.
+const toggle = (rule: AnalysisRule, enabled: boolean) => {
+    if (toggling.value !== null) {
+        return;
+    }
     router.patch(
         route('rules.toggle', { rule: rule.id }),
-        {},
+        { is_enabled: enabled },
         {
             preserveScroll: true,
             onStart: () => (toggling.value = rule.id),
@@ -59,7 +65,7 @@ const toggle = (rule: AnalysisRule) => {
             </header>
 
             <section class="overflow-hidden rounded-xl border">
-                <div class="overflow-x-auto">
+                <div class="relative overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                             <tr>
@@ -67,7 +73,7 @@ const toggle = (rule: AnalysisRule) => {
                                 <th class="px-4 py-3 font-medium">Правило</th>
                                 <th class="px-4 py-3 font-medium">Проверка и параметры</th>
                                 <th class="px-4 py-3 font-medium">Критичность</th>
-                                <th class="px-4 py-3 font-medium">Событий</th>
+                                <th class="px-4 py-3 font-medium">Замечаний</th>
                                 <th v-if="can.manage" class="px-4 py-3"><span class="sr-only">Действия</span></th>
                             </tr>
                         </thead>
@@ -80,9 +86,9 @@ const toggle = (rule: AnalysisRule) => {
                                 <td class="px-4 py-4">
                                     <Switch
                                         :checked="rule.is_enabled"
-                                        :disabled="!can.manage || toggling === rule.id"
-                                        :aria-label="rule.is_enabled ? `Выключить «${rule.name}»` : `Включить «${rule.name}»`"
-                                        @update:checked="toggle(rule)"
+                                        :disabled="!can.manage"
+                                        :aria-label="`Правило «${rule.name}» включено`"
+                                        @update:checked="toggle(rule, $event)"
                                     />
                                 </td>
                                 <td class="max-w-sm px-4 py-4">
@@ -91,14 +97,19 @@ const toggle = (rule: AnalysisRule) => {
                                     <p v-if="rule.description" class="mt-1.5 text-xs leading-relaxed text-muted-foreground">{{ rule.description }}</p>
                                 </td>
                                 <td class="max-w-md px-4 py-4">
-                                    <p v-if="rule.detector.missing" class="mb-1 inline-flex items-center gap-1 text-xs text-red-600">
+                                    <p
+                                        v-if="rule.detector.missing"
+                                        class="mb-1 inline-flex items-center gap-1 text-xs text-red-600 dark:text-red-400"
+                                    >
                                         <TriangleAlert class="size-3.5" />
                                         Детектор «{{ rule.detector.key }}» не найден в коде, правило пропускается
                                     </p>
                                     <p v-else class="mb-1.5 text-xs font-medium text-foreground">{{ rule.detector.name }}</p>
                                     <RuleParams :params="rule.params" :detector="detectorsByKey[rule.detector.key]" />
                                     <p v-if="rule.outcome_filter" class="mt-1.5 text-xs">
-                                        <span class="text-muted-foreground">Только для:</span> {{ rule.outcome_filter.label.toLowerCase() }}
+                                        <span class="text-muted-foreground">Применяется только к диалогам</span> «{{
+                                            rule.outcome_filter.label.toLowerCase()
+                                        }}»
                                     </p>
                                 </td>
                                 <td class="px-4 py-4"><SeverityBadge :severity="rule.severity" /></td>
@@ -107,11 +118,14 @@ const toggle = (rule: AnalysisRule) => {
                                         v-if="rule.events_count"
                                         :href="route('dialogs.index', { rule_id: rule.id })"
                                         class="text-foreground underline-offset-4 hover:underline"
-                                        :title="`Диалоги, где сработало правило`"
+                                        title="Показать диалоги с этим замечанием"
                                     >
                                         {{ rule.events_count }}
                                     </Link>
                                     <span v-else>0</span>
+                                    <span v-if="rule.dialogs_count" class="block text-xs text-muted-foreground">
+                                        в {{ rule.dialogs_count }} {{ plural(rule.dialogs_count, ['диалоге', 'диалогах', 'диалогах']) }}
+                                    </span>
                                 </td>
                                 <td v-if="can.manage" class="px-4 py-4 text-right">
                                     <Button variant="ghost" size="sm" as-child>

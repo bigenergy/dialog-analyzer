@@ -49,7 +49,7 @@ const useDemo = (credential: DemoCredential) => {
         <form @submit.prevent="submit" class="flex flex-col gap-6">
             <div class="grid gap-6">
                 <div class="grid gap-2">
-                    <Label for="email">Email</Label>
+                    <Label for="email">Электронная почта</Label>
                     <Input id="email" type="email" required autofocus autocomplete="email" v-model="form.email" placeholder="email@example.com" />
                     <InputError :message="form.errors.email" />
                 </div>

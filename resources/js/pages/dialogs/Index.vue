@@ -2,17 +2,18 @@
 import EventCounts from '@/components/analysis/EventCounts.vue';
 import OutcomeBadge from '@/components/analysis/OutcomeBadge.vue';
 import StatCard from '@/components/analysis/StatCard.vue';
+import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime, plural } from '@/lib/format';
+import { rememberDialogsListUrl } from '@/lib/navigation';
 import { severityClasses } from '@/lib/severity';
-import type { BreadcrumbItem, DialogListItem, OutcomeValue, Paginated, Person, SeverityValue } from '@/types';
-import { Head, Link, router } from '@inertiajs/vue3';
-import { useDebounceFn } from '@vueuse/core';
+import type { BreadcrumbItem, DialogListItem, OutcomeValue, Paginated, Person, SeverityValue, SharedData } from '@/types';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight, MessageSquareText, Search, X } from 'lucide-vue-next';
-import { computed, reactive, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, watch } from 'vue';
 
 interface Filters {
     outcome: OutcomeValue | null;
@@ -53,16 +54,39 @@ const form = reactive({
 
 const hasFilters = computed(() => Object.values(form).some((value) => value !== '' && value !== null));
 
+const SEARCH_DELAY_MS = 350;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
 const apply = () => {
+    clearTimeout(searchTimer);
     // Пустые фильтры не попадают в адрес, чтобы ссылка оставалась короткой.
     const query = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== '' && value !== null));
     router.get(route('dialogs.index'), query, { preserveState: true, preserveScroll: true, replace: true });
 };
 
-const applySearch = useDebounceFn(apply, 350);
+// Один наблюдатель на все фильтры: ввод в поиске ждёт паузы, остальное применяется сразу.
+// Любое изменение отменяет отложенный поиск, поэтому «Сбросить» даёт ровно один запрос.
+watch(
+    () => ({ ...form }),
+    (now, before) => {
+        const onlySearchChanged =
+            now.search !== before.search && (['outcome', 'manager_id', 'severity', 'rule_id'] as const).every((key) => now[key] === before[key]);
 
-watch(() => [form.outcome, form.manager_id, form.severity, form.rule_id], apply);
-watch(() => form.search, applySearch);
+        if (onlySearchChanged) {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(apply, SEARCH_DELAY_MS);
+        } else {
+            apply();
+        }
+    },
+);
+
+// Ушли со страницы до истечения паузы: отложенный запрос не должен вернуть пользователя к списку.
+onBeforeUnmount(() => clearTimeout(searchTimer));
+
+const page = usePage<SharedData>();
+watch(() => page.url, rememberDialogsListUrl, { immediate: true });
+const filterErrors = computed(() => Object.values(page.props.errors ?? {}));
 
 const reset = () => {
     Object.assign(form, { outcome: '', manager_id: '', severity: '', rule_id: '', search: '' });
@@ -88,9 +112,9 @@ const pageLinks = computed(() => props.dialogs.meta.links.slice(1, -1));
             </div>
 
             <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard label="Диалогов" :value="stats.dialogs" :hint="`купили в ${stats.purchased} из ${stats.dialogs}`" />
+                <StatCard label="Диалогов" :value="stats.dialogs" :hint="`с покупкой: ${stats.purchased}`" />
                 <StatCard label="Конверсия" :value="`${stats.conversion}%`" hint="доля диалогов с покупкой" />
-                <StatCard label="С критичными замечаниями" :value="stats.dialogs_with_high" hint="диалоги с событиями высокой критичности" />
+                <StatCard label="С критичными замечаниями" :value="stats.dialogs_with_high" hint="диалоги с замечаниями высокой критичности" />
                 <StatCard label="Замечаний" :value="totalEvents">
                     <div class="mt-1.5 flex gap-1.5">
                         <EventCounts :counts="stats.events" />
@@ -108,6 +132,7 @@ const pageLinks = computed(() => props.dialogs.meta.links.slice(1, -1));
                         'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 transition-colors hover:bg-accent',
                         form.rule_id === rule.id ? 'border-foreground bg-accent' : '',
                     ]"
+                    :aria-pressed="form.rule_id === rule.id"
                     :title="form.rule_id === rule.id ? 'Снять фильтр' : 'Показать диалоги с этим замечанием'"
                     @click="filterByRule(rule.id)"
                 >
@@ -120,7 +145,7 @@ const pageLinks = computed(() => props.dialogs.meta.links.slice(1, -1));
             <section class="flex flex-wrap gap-3">
                 <div class="relative min-w-64 flex-1">
                     <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input v-model="form.search" class="pl-9" placeholder="Поиск по теме или имени клиента" aria-label="Поиск" />
+                    <Input v-model="form.search" class="pl-9" maxlength="100" placeholder="Поиск по теме или имени клиента" aria-label="Поиск" />
                 </div>
                 <NativeSelect v-model="form.outcome" class="w-full sm:w-56" aria-label="Результат">
                     <option value="">Любой результат</option>
@@ -144,8 +169,11 @@ const pageLinks = computed(() => props.dialogs.meta.links.slice(1, -1));
                 </Button>
             </section>
 
+            <InputError v-if="filterErrors.length" :message="filterErrors.join(' ')" />
+
             <section class="overflow-hidden rounded-xl border">
-                <div v-if="dialogs.data.length" class="overflow-x-auto">
+                <!-- relative: иначе sr-only подписи в ячейках позиционируются от main и раздвигают страницу на телефоне -->
+                <div v-if="dialogs.data.length" class="relative overflow-x-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                             <tr>
@@ -198,9 +226,9 @@ const pageLinks = computed(() => props.dialogs.meta.links.slice(1, -1));
                         <Link :href="dialogs.links.prev" preserve-scroll aria-label="Предыдущая страница"><ChevronLeft /></Link>
                     </Button>
                     <Button v-else variant="outline" size="icon" disabled aria-label="Предыдущая страница"><ChevronLeft /></Button>
-                    <template v-for="link in pageLinks" :key="link.label">
+                    <template v-for="(link, index) in pageLinks" :key="index">
                         <Button v-if="link.url" :variant="link.active ? 'default' : 'ghost'" size="icon" as-child>
-                            <Link :href="link.url" preserve-scroll>{{ link.label }}</Link>
+                            <Link :href="link.url" preserve-scroll :aria-current="link.active ? 'page' : undefined">{{ link.label }}</Link>
                         </Button>
                         <span v-else class="px-2 text-muted-foreground">…</span>
                     </template>

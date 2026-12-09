@@ -72,8 +72,13 @@ watch(
     () => form.detector,
     (key) => {
         form.params = paramsFor(key, form.params);
+        // Ошибки относились к полям прежнего типа проверки.
+        form.clearErrors();
     },
 );
+
+/** Правило ссылается на детектор, которого больше нет в коде (удалён или переименован). */
+const missingDetector = computed(() => (props.rule?.detector.missing ? props.rule.detector.key : null));
 
 /** Ошибки params.keywords и params.keywords.3 показываем под одним полем. */
 function paramError(name: string): string | undefined {
@@ -101,7 +106,7 @@ const submit = () => {
         <div class="max-w-3xl p-4 md:p-6">
             <h1 class="text-2xl font-semibold tracking-tight">{{ pageTitle }}</h1>
             <p class="mt-1 text-sm text-muted-foreground">
-                После сохранения все диалоги переанализируются в фоне, события правила обновятся через несколько секунд.
+                После сохранения все диалоги переанализируются в фоне, замечания правила обновятся через несколько секунд.
             </p>
 
             <form class="mt-6 space-y-8" @submit.prevent="submit">
@@ -171,9 +176,13 @@ const submit = () => {
                     <div class="grid gap-2">
                         <Label for="detector">Тип проверки</Label>
                         <NativeSelect id="detector" v-model="form.detector">
+                            <option v-if="missingDetector" :value="missingDetector" disabled>«{{ missingDetector }}» — нет в коде</option>
                             <option v-for="d in detectors" :key="d.key" :value="d.key">{{ d.name }}</option>
                         </NativeSelect>
                         <p v-if="detector" class="text-xs text-muted-foreground">{{ detector.description }}</p>
+                        <p v-else-if="missingDetector" class="text-xs text-red-600 dark:text-red-400">
+                            Проверка «{{ missingDetector }}» удалена из кода, поэтому правило пропускается при анализе. Выберите другой тип проверки.
+                        </p>
                         <InputError :message="form.errors.detector" />
                     </div>
 

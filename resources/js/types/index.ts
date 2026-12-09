@@ -22,6 +22,8 @@ export interface Auth {
 }
 
 export interface Flash {
+    /** Уникален для каждого нового набора сообщений; null, если сообщений нет. */
+    id: string | null;
     success: string | null;
     warning: string | null;
     error: string | null;
@@ -153,5 +155,6 @@ export interface AnalysisRule {
     params: Record<string, unknown>;
     is_enabled: boolean;
     events_count?: number;
+    dialogs_count?: number;
     updated_at: string | null;
 }

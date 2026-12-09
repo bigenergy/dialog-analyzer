@@ -19,9 +19,10 @@ const text = computed({
     set: (value: string) => (model.value = value),
 });
 
+// Пустое поле остаётся пустым (а не превращается в 0 посреди ввода); пустое значение отклонит сервер.
 const number = computed({
-    get: () => (typeof model.value === 'number' ? model.value : Number(model.value) || 0),
-    set: (value: string | number) => (model.value = typeof value === 'number' ? value : Number(value)),
+    get: () => (typeof model.value === 'number' || typeof model.value === 'string' ? model.value : ''),
+    set: (value: string | number) => (model.value = value === '' ? '' : Number(value)),
 });
 
 const checked = computed({
