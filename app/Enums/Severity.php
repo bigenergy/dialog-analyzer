@@ -32,6 +32,12 @@ enum Severity: string
         };
     }
 
+    /** Колонка dialogs со счётчиком замечаний этой критичности. */
+    public function counterColumn(): string
+    {
+        return "{$this->value}_events_count";
+    }
+
     /** @return list<string> */
     public static function values(): array
     {

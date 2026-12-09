@@ -2,9 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Analysis\AnalysisStats;
 use App\Analysis\DialogAnalyzer;
-use App\Jobs\AnalyzeDialog;
-use App\Models\AnalysisRule;
+use App\Jobs\AnalyzeDialogRange;
+use App\Jobs\ReanalyzeDialogs;
 use App\Models\Dialog;
 use Illuminate\Console\Command;
 
@@ -38,26 +39,26 @@ class AnalyzeDialogs extends Command
         $query = Dialog::query()->when($ids !== [], fn ($q) => $q->whereKey($ids));
 
         if ($this->option('queue')) {
-            $count = 0;
-            $query->select('id')->chunkById(200, function ($dialogs) use (&$count) {
-                foreach ($dialogs as $dialog) {
-                    AnalyzeDialog::dispatch($dialog);
-                    $count++;
+            // Задачи на диапазоны ID, как при переанализе после изменения правил.
+            if ($ids === []) {
+                ReanalyzeDialogs::dispatch();
+                $this->info('Переанализ всех диалогов поставлен в очередь.');
+            } else {
+                foreach ($ids as $id) {
+                    AnalyzeDialogRange::dispatch($id, $id);
                 }
-            });
-            $this->info("В очередь поставлено диалогов: {$count}");
+                $this->info('В очередь поставлено диалогов: '.count($ids));
+            }
 
             return $missing === [] ? self::SUCCESS : self::FAILURE;
         }
 
         $events = 0;
         $failures = [];
-        // Правила загружаются один раз на весь прогон, а не для каждого диалога.
-        $rules = AnalysisRule::query()->enabled()->orderBy('id')->get();
 
-        $query->with('messages')->chunkById(100, function ($dialogs) use ($analyzer, $rules, &$events, &$failures) {
+        $query->with('messages')->chunkById(100, function ($dialogs) use ($analyzer, &$events, &$failures) {
             foreach ($dialogs as $dialog) {
-                $report = $analyzer->analyze($dialog, $rules);
+                $report = $analyzer->analyze($dialog);
                 $events += $report->eventsCount;
 
                 foreach ($report->failedRules as $code => $reason) {
@@ -66,6 +67,7 @@ class AnalyzeDialogs extends Command
             }
         });
 
+        AnalysisStats::forget();
         $this->info("Анализ завершён, найдено замечаний: {$events}");
 
         if ($failures !== []) {

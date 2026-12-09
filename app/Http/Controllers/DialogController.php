@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Analysis\AnalysisStats;
 use App\Enums\DialogOutcome;
 use App\Enums\Severity;
 use App\Http\Requests\DialogIndexRequest;
@@ -13,30 +14,30 @@ use App\Models\AnalysisRule;
 use App\Models\Dialog;
 use App\Models\DialogEvent;
 use App\Models\Manager;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DialogController extends Controller
 {
-    public function index(DialogIndexRequest $request): Response
+    public function index(DialogIndexRequest $request, AnalysisStats $stats): Response
     {
         $filters = $request->filters();
 
+        // Счётчики замечаний — колонки диалога (их пишет анализатор), без подзапросов к dialog_events на каждую строку.
         $dialogs = Dialog::query()
             ->with(['manager:id,name', 'client:id,name'])
-            ->withCount([
-                'messages',
-                'events as high_events_count' => fn (Builder $q) => $q->where('severity', Severity::High),
-                'events as medium_events_count' => fn (Builder $q) => $q->where('severity', Severity::Medium),
-                'events as low_events_count' => fn (Builder $q) => $q->where('severity', Severity::Low),
-            ])
             ->filter($filters)
             // NULLS LAST: в PostgreSQL при DESC пустые значения идут первыми, а диалог без сообщений не должен висеть сверху.
             ->orderByRaw('last_message_at DESC NULLS LAST')
             ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
+
+        // Число сообщений только для показанной страницы: при OFFSET подзапрос в SELECT считался бы и для пропущенных строк.
+        $dialogs->getCollection()->loadCount('messages');
+
+        $rules = AnalysisRule::query()->orderBy('name')->get(['id', 'name', 'severity']);
 
         return Inertia::render('dialogs/Index', [
             'dialogs' => DialogListResource::collection($dialogs),
@@ -45,9 +46,9 @@ class DialogController extends Controller
                 'outcomes' => DialogOutcome::options(),
                 'severities' => Severity::options(),
                 'managers' => Manager::query()->orderBy('name')->get(['id', 'name']),
-                'rules' => AnalysisRule::query()->orderBy('name')->get(['id', 'name']),
+                'rules' => $rules->map(fn (AnalysisRule $rule) => ['id' => $rule->id, 'name' => $rule->name]),
             ],
-            'stats' => $this->stats(),
+            'stats' => $this->summary($stats->get(), $rules),
         ]);
     }
 
@@ -77,45 +78,32 @@ class DialogController extends Controller
     }
 
     /**
-     * Сводка по всем диалогам для шапки списка.
+     * Сводка для шапки списка из закэшированных цифр.
      *
+     * @param  array{dialogs: int, purchased: int, dialogs_with_high: int, events: array<string, int>, rules: array<int, array{events: int, dialogs: int}>}  $stats
+     * @param  Collection<int, AnalysisRule>  $rules
      * @return array<string, mixed>
      */
-    private function stats(): array
+    private function summary(array $stats, Collection $rules): array
     {
-        $total = Dialog::query()->count();
-        $purchased = Dialog::query()->where('outcome', DialogOutcome::Purchased)->count();
-
-        // toBase(): агрегаты без моделей, строки приходят как stdClass со строковой критичностью.
-        $bySeverity = DialogEvent::query()
-            ->toBase()
-            ->selectRaw('severity, count(*) as events, count(distinct dialog_id) as dialogs')
-            ->groupBy('severity')
-            ->get()
-            ->keyBy('severity');
-
-        $topRules = AnalysisRule::query()
-            ->whereHas('events')
-            ->withCount('events')
-            ->orderByDesc('events_count')
-            ->orderBy('name')
-            ->limit(5)
-            ->get(['id', 'name', 'severity'])
+        $topRules = $rules
             ->map(fn (AnalysisRule $rule) => [
                 'id' => $rule->id,
                 'name' => $rule->name,
                 'severity' => $rule->severity->value,
-                'events_count' => $rule->events_count,
-            ]);
+                'events_count' => $stats['rules'][$rule->id]['events'] ?? 0,
+            ])
+            ->filter(fn (array $rule) => $rule['events_count'] > 0)
+            ->sortBy([['events_count', 'desc'], ['name', 'asc']])
+            ->take(5)
+            ->values();
 
         return [
-            'dialogs' => $total,
-            'purchased' => $purchased,
-            'conversion' => $total > 0 ? round($purchased / $total * 100) : 0,
-            'dialogs_with_high' => (int) ($bySeverity->get(Severity::High->value)->dialogs ?? 0),
-            'events' => collect(Severity::cases())->mapWithKeys(fn (Severity $s) => [
-                $s->value => (int) ($bySeverity->get($s->value)->events ?? 0),
-            ]),
+            'dialogs' => $stats['dialogs'],
+            'purchased' => $stats['purchased'],
+            'conversion' => $stats['dialogs'] > 0 ? round($stats['purchased'] / $stats['dialogs'] * 100) : 0,
+            'dialogs_with_high' => $stats['dialogs_with_high'],
+            'events' => $stats['events'],
             'top_rules' => $topRules,
         ];
     }

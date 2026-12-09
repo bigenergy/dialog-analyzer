@@ -29,6 +29,9 @@ class AnalysisRule extends Model
     /** @use HasFactory<AnalysisRuleFactory> */
     use HasFactory;
 
+    /** Поля, от которых зависят замечания правила: их изменение требует пересчёта. */
+    public const ANALYSIS_ATTRIBUTES = ['detector', 'params', 'severity', 'outcome_filter', 'is_enabled'];
+
     protected $fillable = [
         'code',
         'name',

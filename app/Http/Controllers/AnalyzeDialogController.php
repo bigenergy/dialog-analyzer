@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Analysis\AnalysisStats;
 use App\Analysis\DialogAnalyzer;
 use App\Models\Dialog;
 use Illuminate\Http\RedirectResponse;
@@ -14,6 +15,8 @@ class AnalyzeDialogController extends Controller
     public function __invoke(Dialog $dialog, DialogAnalyzer $analyzer): RedirectResponse
     {
         $report = $analyzer->analyze($dialog);
+        // Пользователь ждёт новые цифры сразу, не дожидаясь обновления кэша сводки.
+        AnalysisStats::forget();
 
         if ($report->hasFailures()) {
             return back()->with('warning', sprintf(

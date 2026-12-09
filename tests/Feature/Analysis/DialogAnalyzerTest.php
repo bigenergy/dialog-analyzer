@@ -128,4 +128,50 @@ class DialogAnalyzerTest extends TestCase
         $this->assertFalse($report->hasFailures());
         $this->assertNotNull($dialog->fresh()->analyzed_at);
     }
+
+    public function test_counters_and_event_details_are_written_with_batch_insert(): void
+    {
+        AnalysisRule::factory()->create(['severity' => 'low', 'params' => ['sender' => 'client', 'keywords' => ['дорог', 'подума']]]);
+        AnalysisRule::factory()->create(['code' => 'slow', 'detector' => 'response_time', 'severity' => 'medium', 'params' => ['threshold_minutes' => 30]]);
+        $dialog = $this->dialog();
+
+        $report = $this->analyzer()->analyze($dialog);
+
+        $dialog->refresh();
+        $this->assertSame(3, $report->eventsCount);
+        $this->assertSame([2, 1, 0], [$dialog->low_events_count, $dialog->medium_events_count, $dialog->high_events_count]);
+
+        $slow = DialogEvent::query()->whereRelation('rule', 'code', 'slow')->sole();
+        $this->assertSame(['minutes' => 90, 'threshold_minutes' => 30], $slow->context);
+        $this->assertSame([1, 2], $slow->messages()->orderBy('position')->pluck('position')->all());
+    }
+
+    public function test_single_rule_reanalysis_keeps_other_rules_events(): void
+    {
+        $price = AnalysisRule::factory()->create(['severity' => 'low', 'params' => ['sender' => 'client', 'keywords' => ['дорог']]]);
+        $slow = AnalysisRule::factory()->create(['code' => 'slow', 'detector' => 'response_time', 'severity' => 'medium', 'params' => ['threshold_minutes' => 30]]);
+        $dialog = $this->dialog();
+        $this->analyzer()->analyze($dialog);
+        $slowEventId = $dialog->events()->where('analysis_rule_id', $slow->id)->value('id');
+
+        $price->update(['severity' => 'high']);
+        $this->analyzer()->analyze($dialog, [$price->id]);
+
+        $dialog->refresh();
+        $this->assertSame($slowEventId, $dialog->events()->where('analysis_rule_id', $slow->id)->value('id'));
+        $this->assertSame('high', $dialog->events()->where('analysis_rule_id', $price->id)->sole()->severity->value);
+        $this->assertSame([0, 1, 1], [$dialog->low_events_count, $dialog->medium_events_count, $dialog->high_events_count]);
+    }
+
+    public function test_rules_are_read_at_analysis_time(): void
+    {
+        $rule = AnalysisRule::factory()->create(['params' => ['sender' => 'client', 'keywords' => ['дорог']]]);
+        $dialog = $this->dialog();
+
+        // Задача ждала в очереди, а правило за это время выключили: анализ применяет текущее состояние.
+        $rule->update(['is_enabled' => false]);
+        $this->analyzer()->analyze($dialog, [$rule->id]);
+
+        $this->assertSame(0, $dialog->events()->count());
+    }
 }

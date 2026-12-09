@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Analysis\AnalysisStats;
 use App\Analysis\DetectorRegistry;
 use App\Enums\DialogOutcome;
 use App\Enums\Severity;
 use App\Http\Requests\AnalysisRuleRequest;
 use App\Http\Resources\AnalysisRuleResource;
-use App\Jobs\ReanalyzeAllDialogs;
+use App\Jobs\ReanalyzeDialogs;
 use App\Models\AnalysisRule;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -20,16 +19,17 @@ class AnalysisRuleController extends Controller
 {
     public function __construct(private readonly DetectorRegistry $registry) {}
 
-    public function index(): Response
+    public function index(AnalysisStats $stats): Response
     {
+        $counts = $stats->get()['rules'];
+
         // Порядок только по названию: после включения или выключения строка остаётся на месте.
+        // Число замечаний и диалогов — из закэшированной сводки, а не агрегатом по dialog_events на каждый запрос.
         $rules = AnalysisRule::query()
-            ->withCount([
-                'events',
-                'events as dialogs_count' => fn (Builder $q) => $q->select(DB::raw('count(distinct dialog_id)')),
-            ])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->each(fn (AnalysisRule $rule) => $rule->setAttribute('events_count', $counts[$rule->id]['events'] ?? 0)
+                ->setAttribute('dialogs_count', $counts[$rule->id]['dialogs'] ?? 0));
 
         return Inertia::render('rules/Index', [
             'rules' => AnalysisRuleResource::collection($rules)->resolve(),
@@ -49,9 +49,14 @@ class AnalysisRuleController extends Controller
     public function store(AnalysisRuleRequest $request): RedirectResponse
     {
         $rule = AnalysisRule::query()->create($request->ruleAttributes());
-        ReanalyzeAllDialogs::dispatch();
 
-        return to_route('rules.index')->with('success', "Правило «{$rule->name}» создано. Диалоги переанализируются в фоне.");
+        if (! $rule->is_enabled) {
+            return to_route('rules.index')->with('success', "Правило «{$rule->name}» создано выключенным.");
+        }
+
+        ReanalyzeDialogs::dispatch($rule->id);
+
+        return to_route('rules.index')->with('success', "Правило «{$rule->name}» создано. Диалоги проверяются им в фоне.");
     }
 
     public function edit(AnalysisRule $rule): Response
@@ -66,11 +71,17 @@ class AnalysisRuleController extends Controller
     {
         $rule->update($request->ruleAttributes());
 
-        if ($rule->wasChanged()) {
-            ReanalyzeAllDialogs::dispatch();
+        // Название и описание на замечания не влияют; у выключенного правила замечаний нет, пересчитывать нечего.
+        $affectsEvents = $rule->wasChanged(AnalysisRule::ANALYSIS_ATTRIBUTES)
+            && ($rule->is_enabled || $rule->wasChanged('is_enabled'));
+
+        if (! $affectsEvents) {
+            return to_route('rules.index')->with('success', "Правило «{$rule->name}» сохранено.");
         }
 
-        return to_route('rules.index')->with('success', "Правило «{$rule->name}» сохранено. Диалоги переанализируются в фоне.");
+        ReanalyzeDialogs::dispatch($rule->id);
+
+        return to_route('rules.index')->with('success', "Правило «{$rule->name}» сохранено. Его замечания пересчитываются в фоне.");
     }
 
     /** @return array<string, mixed> */

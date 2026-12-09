@@ -2,8 +2,9 @@
 
 namespace Tests\Feature\Rules;
 
-use App\Jobs\AnalyzeDialog;
-use App\Jobs\ReanalyzeAllDialogs;
+use App\Analysis\DialogAnalyzer;
+use App\Jobs\AnalyzeDialogRange;
+use App\Jobs\ReanalyzeDialogs;
 use App\Models\AnalysisRule;
 use App\Models\Dialog;
 use App\Models\User;
@@ -69,7 +70,8 @@ class RuleManagementTest extends TestCase
 
         $rule = AnalysisRule::query()->where('code', 'deadline_mention')->sole();
         $this->assertSame(['sender' => 'client', 'keywords' => ['срок', 'когда будет']], $rule->params);
-        Queue::assertPushed(ReanalyzeAllDialogs::class);
+        // Пересчитывается только новое правило, замечания остальных не трогаются.
+        Queue::assertPushed(ReanalyzeDialogs::class, fn (ReanalyzeDialogs $job) => $job->ruleId === $rule->id);
     }
 
     public function test_params_are_validated_by_selected_detector_schema(): void
@@ -120,7 +122,7 @@ class RuleManagementTest extends TestCase
         $this->assertSame('original_code', $rule->code);
         $this->assertSame('response_time', $rule->detector);
         $this->assertSame(['threshold_minutes' => 45], $rule->params);
-        Queue::assertPushed(ReanalyzeAllDialogs::class);
+        Queue::assertPushed(ReanalyzeDialogs::class, fn (ReanalyzeDialogs $job) => $job->ruleId === $rule->id);
     }
 
     public function test_saving_without_changes_does_not_trigger_reanalysis(): void
@@ -144,7 +146,21 @@ class RuleManagementTest extends TestCase
             'params' => ['sender' => 'client', 'keywords' => ['дорог']],
         ])->assertSessionHasNoErrors();
 
-        Queue::assertNotPushed(ReanalyzeAllDialogs::class);
+        Queue::assertNotPushed(ReanalyzeDialogs::class);
+
+        // Название и описание на замечания не влияют.
+        $this->actingAs($admin)->put("/rules/{$rule->id}", [
+            'name' => 'Возражение по цене',
+            'description' => 'Новое описание',
+            'detector' => 'keywords',
+            'severity' => 'low',
+            'outcome_filter' => null,
+            'is_enabled' => true,
+            'params' => ['sender' => 'client', 'keywords' => ['дорог']],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('Возражение по цене', $rule->fresh()->name);
+        Queue::assertNotPushed(ReanalyzeDialogs::class);
     }
 
     public function test_toggle_sets_requested_state(): void
@@ -165,7 +181,7 @@ class RuleManagementTest extends TestCase
 
         $this->actingAs($admin)->patch("/rules/{$rule->id}/toggle", ['is_enabled' => true]);
         $this->assertTrue($rule->fresh()->is_enabled);
-        Queue::assertPushed(ReanalyzeAllDialogs::class, 2);
+        Queue::assertPushed(ReanalyzeDialogs::class, 2);
 
         $this->actingAs($admin)->patch("/rules/{$rule->id}/toggle")->assertSessionHasErrors('is_enabled');
     }
@@ -188,13 +204,50 @@ class RuleManagementTest extends TestCase
         });
     }
 
-    public function test_reanalyze_job_dispatches_job_per_dialog(): void
+    public function test_reanalysis_is_split_into_id_ranges(): void
     {
         Queue::fake();
-        Dialog::factory()->count(3)->create();
 
-        (new ReanalyzeAllDialogs)->handle();
+        foreach ([10, 250, 610] as $id) {
+            Dialog::factory()->create(['id' => $id]);
+        }
 
-        Queue::assertPushed(AnalyzeDialog::class, 3);
+        (new ReanalyzeDialogs(ruleId: 7))->handle();
+
+        // 10…610 по 200 ID: четыре задачи, а не задача на каждый диалог.
+        Queue::assertPushed(AnalyzeDialogRange::class, 4);
+        Queue::assertPushed(AnalyzeDialogRange::class, fn (AnalyzeDialogRange $job) => $job->fromId === 10 && $job->toId === 209 && $job->ruleId === 7);
+        Queue::assertPushed(AnalyzeDialogRange::class, fn (AnalyzeDialogRange $job) => $job->fromId === 610 && $job->toId === 809);
+    }
+
+    public function test_disabling_rule_removes_only_its_events_and_updates_counters(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $price = AnalysisRule::factory()->create(['severity' => 'low']);
+        $rude = AnalysisRule::factory()->create([
+            'code' => 'rude',
+            'severity' => 'high',
+            'params' => ['sender' => 'manager', 'keywords' => ['не моя проблема']],
+        ]);
+        $dialog = Dialog::factory()->withScript([['c', 0, 'Дорого'], ['m', 5, 'Это не моя проблема']])->create();
+        $this->analyzer()->analyze($dialog);
+        $rudeEventId = $dialog->events()->where('analysis_rule_id', $rude->id)->value('id');
+
+        // Очередь в тестах синхронная: переанализ выполняется прямо в запросе.
+        $this->actingAs($admin)->patch("/rules/{$price->id}/toggle", ['is_enabled' => false]);
+
+        $dialog->refresh();
+        $this->assertSame([$rudeEventId], $dialog->events()->pluck('id')->all());
+        $this->assertSame([0, 0, 1], [$dialog->low_events_count, $dialog->medium_events_count, $dialog->high_events_count]);
+
+        $this->actingAs($admin)->patch("/rules/{$price->id}/toggle", ['is_enabled' => true]);
+
+        $this->assertSame(1, $dialog->fresh()->low_events_count);
+        $this->assertSame($rudeEventId, $dialog->events()->where('analysis_rule_id', $rude->id)->value('id'));
+    }
+
+    private function analyzer(): DialogAnalyzer
+    {
+        return app(DialogAnalyzer::class);
     }
 }

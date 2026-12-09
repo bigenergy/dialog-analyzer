@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\ReanalyzeAllDialogs;
+use App\Jobs\ReanalyzeDialogs;
 use App\Models\AnalysisRule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,10 +22,11 @@ class ToggleAnalysisRuleController extends Controller
             return back(303);
         }
 
-        ReanalyzeAllDialogs::dispatch();
+        // Пересчитывается только это правило: при выключении — удаление его замечаний там, где они есть.
+        ReanalyzeDialogs::dispatch($rule->id);
 
         return back(303)->with('success', $rule->is_enabled
-            ? "Правило «{$rule->name}» включено. Диалоги переанализируются в фоне."
-            : "Правило «{$rule->name}» выключено. Его замечания исчезнут после переанализа.");
+            ? "Правило «{$rule->name}» включено. Диалоги проверяются им в фоне."
+            : "Правило «{$rule->name}» выключено. Его замечания удаляются в фоне.");
     }
 }

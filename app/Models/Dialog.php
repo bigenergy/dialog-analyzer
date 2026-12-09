@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Enums\Channel;
 use App\Enums\DialogOutcome;
+use App\Enums\Severity;
 use Database\Factories\DialogFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -21,6 +23,9 @@ use Illuminate\Support\Carbon;
  * @property Carbon $started_at
  * @property Carbon|null $last_message_at
  * @property Carbon|null $analyzed_at
+ * @property int $high_events_count
+ * @property int $medium_events_count
+ * @property int $low_events_count
  * @property-read Manager $manager
  * @property-read Client $client
  */
@@ -48,6 +53,9 @@ class Dialog extends Model
             'started_at' => 'datetime',
             'last_message_at' => 'datetime',
             'analyzed_at' => 'datetime',
+            'high_events_count' => 'integer',
+            'medium_events_count' => 'integer',
+            'low_events_count' => 'integer',
         ];
     }
 
@@ -91,8 +99,9 @@ class Dialog extends Model
         $query
             ->when($filters['outcome'] ?? null, fn (Builder $q, string $outcome) => $q->where('outcome', $outcome))
             ->when($filters['manager_id'] ?? null, fn (Builder $q, $id) => $q->where('manager_id', $id))
-            ->when($filters['severity'] ?? null, fn (Builder $q, string $severity) => $q->whereHas(
-                'events', fn (Builder $e) => $e->where('severity', $severity)
+            // Счётчик в строке диалога и частичный индекс под него, без подзапроса к dialog_events.
+            ->when($filters['severity'] ?? null, fn (Builder $q, string $severity) => $q->where(
+                Severity::from($severity)->counterColumn(), '>', 0
             ))
             ->when($filters['rule_id'] ?? null, fn (Builder $q, $ruleId) => $q->whereHas(
                 'events', fn (Builder $e) => $e->where('analysis_rule_id', $ruleId)
@@ -101,8 +110,14 @@ class Dialog extends Model
             ->when(($filters['search'] ?? '') !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($filters) {
                 $search = (string) ($filters['search'] ?? '');
                 $like = '%'.addcslashes($search, '%_\\').'%';
-                $q->where('title', 'ilike', $like)
-                    ->orWhereHas('client', fn (Builder $c) => $c->where('name', 'ilike', $like));
+                // Объединение двух выборок, каждая по своему триграммному индексу. С OR и EXISTS
+                // PostgreSQL не может взять индексы и просматривает таблицу диалогов целиком.
+                $q->whereIn('dialogs.id', fn (QueryBuilder $ids) => $ids
+                    ->select('id')->from('dialogs')->where('title', 'ilike', $like)
+                    ->union(fn (QueryBuilder $byClient) => $byClient
+                        ->select('dialogs.id')->from('dialogs')
+                        ->join('clients', 'clients.id', '=', 'dialogs.client_id')
+                        ->where('clients.name', 'ilike', $like)));
             }));
     }
 }

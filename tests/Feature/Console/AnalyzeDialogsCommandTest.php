@@ -2,7 +2,8 @@
 
 namespace Tests\Feature\Console;
 
-use App\Jobs\AnalyzeDialog;
+use App\Jobs\AnalyzeDialogRange;
+use App\Jobs\ReanalyzeDialogs;
 use App\Models\AnalysisRule;
 use App\Models\Dialog;
 use Illuminate\Console\Command;
@@ -46,13 +47,16 @@ class AnalyzeDialogsCommandTest extends TestCase
         $this->assertNotNull($dialog->fresh()->analyzed_at);
     }
 
-    public function test_queue_option_dispatches_jobs(): void
+    public function test_queue_option_dispatches_range_jobs(): void
     {
         Queue::fake();
-        Dialog::factory()->count(2)->create();
+        [$first, $second] = Dialog::factory()->count(2)->create();
 
         $this->artisan('dialogs:analyze', ['--queue' => true])->assertExitCode(Command::SUCCESS);
+        Queue::assertPushed(ReanalyzeDialogs::class, fn (ReanalyzeDialogs $job) => $job->ruleId === null);
 
-        Queue::assertPushed(AnalyzeDialog::class, 2);
+        $this->artisan('dialogs:analyze', ['ids' => [$first->id, $second->id], '--queue' => true])->assertExitCode(Command::SUCCESS);
+        Queue::assertPushed(AnalyzeDialogRange::class, 2);
+        Queue::assertPushed(AnalyzeDialogRange::class, fn (AnalyzeDialogRange $job) => $job->fromId === $first->id && $job->toId === $first->id);
     }
 }
