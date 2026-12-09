@@ -1,0 +1,80 @@
+name: dialog-analyzer
+
+x-app-environment: &app-environment
+  APP_NAME: "Анализ диалогов"
+  APP_ENV: ${APP_ENV:-production}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_KEY: ${APP_KEY:-}
+  APP_URL: ${APP_URL:-http://localhost:8080}
+  APP_LOCALE: ru
+  APP_FALLBACK_LOCALE: ru
+  APP_FAKER_LOCALE: ru_RU
+  APP_DEMO_CREDENTIALS: ${APP_DEMO_CREDENTIALS:-true}
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_DATABASE: ${DB_DATABASE:-dialogs}
+  DB_USERNAME: ${DB_USERNAME:-dialogs}
+  DB_PASSWORD: ${DB_PASSWORD:-dialogs}
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+
+services:
+  app:
+    build: .
+    image: dialog-analyzer:latest
+    environment:
+      <<: *app-environment
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://localhost/up') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  queue:
+    image: dialog-analyzer:latest
+    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=5", "--max-time=3600"]
+    healthcheck:
+      disable: true
+    environment: *app-environment
+    volumes:
+      - storage:/app/storage
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-dialogs}
+      POSTGRES_USER: ${DB_USERNAME:-dialogs}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dialogs}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/create-test-database.sql:/docker-entrypoint-initdb.d/01-test-database.sql:ro
+    ports:
+      - "${DB_FORWARD_PORT:-54329}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  storage:

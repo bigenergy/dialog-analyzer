@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Локальные переопределения docker compose (монтирование исходников для разработки)
+docker-compose.override.yml
