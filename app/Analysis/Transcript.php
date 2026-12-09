@@ -29,7 +29,7 @@ final readonly class Transcript
     {
         return new self(
             $dialog->outcome,
-            $dialog->messages->map(TranscriptMessage::fromModel(...))->values()->all(),
+            array_values($dialog->messages->map(TranscriptMessage::fromModel(...))->all()),
         );
     }
 

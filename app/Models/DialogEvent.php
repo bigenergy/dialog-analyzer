@@ -18,6 +18,8 @@ use Illuminate\Support\Carbon;
  * @property string $summary
  * @property array<string, mixed> $context
  * @property Carbon $detected_at
+ * @property-read AnalysisRule $rule
+ * @property-read Dialog $dialog
  */
 class DialogEvent extends Model
 {

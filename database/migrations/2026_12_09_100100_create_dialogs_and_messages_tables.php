@@ -21,7 +21,7 @@ return new class extends Migration
             $table->enum('outcome', DialogOutcome::values())->index();
             $table->timestampTz('started_at');
             // Денормализация: по этому полю сортируется список, чтобы не считать MAX(sent_at) на каждый запрос.
-            $table->timestampTz('last_message_at')->nullable()->index();
+            $table->timestampTz('last_message_at')->nullable();
             $table->timestampTz('analyzed_at')->nullable();
             $table->timestampsTz();
         });
@@ -41,6 +41,8 @@ return new class extends Migration
             $table->index(['dialog_id', 'sent_at']);
         });
 
+        // Индекс в том же порядке, что и сортировка списка: диалоги без сообщений уходят в конец.
+        DB::statement('CREATE INDEX dialogs_last_message_at_index ON dialogs (last_message_at DESC NULLS LAST, id DESC)');
         DB::statement('ALTER TABLE messages ADD CONSTRAINT messages_position_positive CHECK (position > 0)');
         DB::statement('ALTER TABLE messages ADD CONSTRAINT messages_body_not_blank CHECK (length(btrim(body)) > 0)');
     }

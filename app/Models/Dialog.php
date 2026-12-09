@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $started_at
  * @property Carbon|null $last_message_at
  * @property Carbon|null $analyzed_at
+ * @property-read Manager $manager
+ * @property-read Client $client
  */
 class Dialog extends Model
 {
@@ -95,7 +97,9 @@ class Dialog extends Model
             ->when($filters['rule_id'] ?? null, fn (Builder $q, $ruleId) => $q->whereHas(
                 'events', fn (Builder $e) => $e->where('analysis_rule_id', $ruleId)
             ))
-            ->when($filters['search'] ?? null, fn (Builder $q, string $search) => $q->where(function (Builder $q) use ($search) {
+            // Явная проверка на пустоту: when() посчитал бы поиск «0» отсутствующим.
+            ->when(($filters['search'] ?? '') !== '', fn (Builder $q) => $q->where(function (Builder $q) use ($filters) {
+                $search = (string) ($filters['search'] ?? '');
                 $like = '%'.addcslashes($search, '%_\\').'%';
                 $q->where('title', 'ilike', $like)
                     ->orWhereHas('client', fn (Builder $c) => $c->where('name', 'ilike', $like));

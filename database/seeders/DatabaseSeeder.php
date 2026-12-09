@@ -18,6 +18,6 @@ class DatabaseSeeder extends Seeder
         ]));
 
         // Демо-данные анализируются сразу, не дожидаясь воркера очереди.
-        $this->command?->call('dialogs:analyze');
+        $this->command->call('dialogs:analyze');
     }
 }

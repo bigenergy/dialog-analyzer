@@ -17,6 +17,9 @@ use Illuminate\Validation\Rule;
  */
 class AnalysisRuleRequest extends FormRequest
 {
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         $rules = [
@@ -41,6 +44,9 @@ class AnalysisRuleRequest extends FormRequest
         return $rules;
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function attributes(): array
     {
         $attributes = [
@@ -59,6 +65,9 @@ class AnalysisRuleRequest extends FormRequest
         return $attributes;
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function messages(): array
     {
         $messages = [
@@ -96,7 +105,7 @@ class AnalysisRuleRequest extends FormRequest
             }
 
             $value = $params[$definition->name];
-            $items = is_string($value) ? preg_split('/\R/u', $value) : (array) $value;
+            $items = is_string($value) ? (preg_split('/\R/u', $value) ?: []) : (array) $value;
             $params[$definition->name] = array_values(array_filter(
                 array_map(fn ($item) => is_string($item) ? trim($item) : $item, $items),
                 fn ($item) => $item !== '' && $item !== null,

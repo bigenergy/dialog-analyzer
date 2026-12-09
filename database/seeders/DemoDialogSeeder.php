@@ -39,6 +39,11 @@ class DemoDialogSeeder extends Seeder
     /** @param array<string, mixed> $data */
     private function createDialog(array $data): void
     {
+        // Повторный запуск сидера не дублирует сценарии: названия демо-диалогов уникальны.
+        if (Dialog::query()->where('title', $data['title'])->exists()) {
+            return;
+        }
+
         $manager = Manager::query()->firstOrCreate(
             ['name' => $data['manager']],
             ['email' => Str::slug(Str::ascii($data['manager']), '.').'@sales.example.com'],
@@ -67,6 +72,10 @@ class DemoDialogSeeder extends Seeder
             ];
         }
 
+        if ($messages === []) {
+            throw new UnexpectedValueException("«{$data['title']}»: в диалоге нет сообщений.");
+        }
+
         $dialog = Dialog::query()->create([
             'manager_id' => $manager->id,
             'client_id' => $client->id,
@@ -74,7 +83,7 @@ class DemoDialogSeeder extends Seeder
             'channel' => $data['channel'],
             'outcome' => $data['outcome'],
             'started_at' => $start,
-            'last_message_at' => end($messages)['sent_at'],
+            'last_message_at' => $messages[array_key_last($messages)]['sent_at'],
         ]);
 
         $dialog->messages()->createMany($messages);

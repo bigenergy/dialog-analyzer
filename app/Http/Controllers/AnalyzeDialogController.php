@@ -22,6 +22,6 @@ class AnalyzeDialogController extends Controller
             ));
         }
 
-        return back()->with('success', "Анализ выполнен, событий: {$report->eventsCount}.");
+        return back()->with('success', "Анализ выполнен, замечаний: {$report->eventsCount}.");
     }
 }

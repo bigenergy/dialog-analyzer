@@ -14,16 +14,17 @@ if [ -z "$APP_KEY" ]; then
     export APP_KEY
 fi
 
-# Миграции и демо-данные выполняет только контейнер приложения, воркер ждёт его готовности.
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+# Подготовку выполняет только веб-контейнер (CONTAINER_ROLE=app). Воркер очереди перезапускается
+# каждый час (--max-time) и не должен пересобирать кэш шаблонов в общем томе, пока сайт отвечает.
+if [ "${CONTAINER_ROLE:-app}" = "app" ]; then
     php artisan migrate --force
     php artisan demo:seed-if-empty
-fi
 
-# Кэш маршрутов и шаблонов. Кэш конфигурации не включаем намеренно:
-# с ним php artisan test внутри контейнера прочитал бы настройки рабочей базы.
-php artisan route:cache
-php artisan view:cache
+    # Кэш маршрутов и шаблонов. Кэш конфигурации не включаем намеренно:
+    # с ним php artisan test внутри контейнера прочитал бы настройки рабочей базы.
+    php artisan route:cache
+    php artisan view:cache
+fi
 
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 

@@ -12,8 +12,9 @@ class AnalysisRuleSeeder extends Seeder
         /** @var list<array<string, mixed>> $rules */
         $rules = require __DIR__.'/data/rules.php';
 
+        // firstOrCreate: повторный db:seed добавляет недостающие правила, но не откатывает правки администратора.
         foreach ($rules as $rule) {
-            AnalysisRule::query()->updateOrCreate(['code' => $rule['code']], [
+            AnalysisRule::query()->firstOrCreate(['code' => $rule['code']], [
                 'name' => $rule['name'],
                 'description' => $rule['description'],
                 'detector' => $rule['detector'],

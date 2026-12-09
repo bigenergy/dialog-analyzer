@@ -13,6 +13,9 @@ class MessageResource extends JsonResource
 {
     use PresentsEnums;
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(Request $request): array
     {
         return [

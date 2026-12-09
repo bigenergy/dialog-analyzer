@@ -32,7 +32,8 @@ class DialogController extends Controller
                 'events as low_events_count' => fn (Builder $q) => $q->where('severity', Severity::Low),
             ])
             ->filter($filters)
-            ->orderByDesc('last_message_at')
+            // NULLS LAST: в PostgreSQL при DESC пустые значения идут первыми, а диалог без сообщений не должен висеть сверху.
+            ->orderByRaw('last_message_at DESC NULLS LAST')
             ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
@@ -85,11 +86,13 @@ class DialogController extends Controller
         $total = Dialog::query()->count();
         $purchased = Dialog::query()->where('outcome', DialogOutcome::Purchased)->count();
 
+        // toBase(): агрегаты без моделей, строки приходят как stdClass со строковой критичностью.
         $bySeverity = DialogEvent::query()
+            ->toBase()
             ->selectRaw('severity, count(*) as events, count(distinct dialog_id) as dialogs')
             ->groupBy('severity')
             ->get()
-            ->keyBy(fn (DialogEvent $row) => $row->severity->value);
+            ->keyBy('severity');
 
         $topRules = AnalysisRule::query()
             ->whereHas('events')
@@ -109,9 +112,9 @@ class DialogController extends Controller
             'dialogs' => $total,
             'purchased' => $purchased,
             'conversion' => $total > 0 ? round($purchased / $total * 100) : 0,
-            'dialogs_with_high' => (int) ($bySeverity->get(Severity::High->value)?->dialogs ?? 0),
+            'dialogs_with_high' => (int) ($bySeverity->get(Severity::High->value)->dialogs ?? 0),
             'events' => collect(Severity::cases())->mapWithKeys(fn (Severity $s) => [
-                $s->value => (int) ($bySeverity->get($s->value)?->events ?? 0),
+                $s->value => (int) ($bySeverity->get($s->value)->events ?? 0),
             ]),
             'top_rules' => $topRules,
         ];

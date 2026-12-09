@@ -9,6 +9,7 @@ x-app-environment: &app-environment
   APP_LOCALE: ru
   APP_FALLBACK_LOCALE: ru
   APP_FAKER_LOCALE: ru_RU
+  # Показывать логины демо-пользователей на странице входа. Для реального развёртывания: false.
   APP_DEMO_CREDENTIALS: ${APP_DEMO_CREDENTIALS:-true}
   LOG_CHANNEL: stderr
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -21,6 +22,7 @@ x-app-environment: &app-environment
   SESSION_DRIVER: database
   CACHE_STORE: database
   QUEUE_CONNECTION: database
+  ANALYSIS_QUEUE: ${ANALYSIS_QUEUE:-default}
 
 services:
   app:
@@ -28,7 +30,7 @@ services:
     image: dialog-analyzer:latest
     environment:
       <<: *app-environment
-      RUN_MIGRATIONS: "true"
+      CONTAINER_ROLE: app
     ports:
       - "${APP_PORT:-8080}:80"
     volumes:
@@ -46,10 +48,12 @@ services:
 
   queue:
     image: dialog-analyzer:latest
-    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=5", "--max-time=3600"]
+    command: ["php", "artisan", "queue:work", "--queue=${ANALYSIS_QUEUE:-default}", "--tries=3", "--backoff=5", "--max-time=3600"]
     healthcheck:
       disable: true
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      CONTAINER_ROLE: queue
     volumes:
       - storage:/app/storage
     depends_on:

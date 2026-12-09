@@ -51,7 +51,7 @@ final class ClientSilenceDetector implements Detector
             return;
         }
 
-        if ($params['require_question'] && ! str_contains($last->body, '?')) {
+        if ($params['require_question'] && ! self::asksQuestion($last->body)) {
             return;
         }
 
@@ -60,5 +60,13 @@ final class ClientSilenceDetector implements Detector
             messages: [$last],
             context: ['manager_messages_without_reply' => count($transcript->trailingFrom(MessageSender::Manager))],
         );
+    }
+
+    /**
+     * Вопрос — это «?» в конце фразы, а не внутри ссылки (…/order?id=5).
+     */
+    public static function asksQuestion(string $text): bool
+    {
+        return preg_match('/\?+[!.)»"\']*(?=\s|$)/u', $text) === 1;
     }
 }

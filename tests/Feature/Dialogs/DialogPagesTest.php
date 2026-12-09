@@ -103,7 +103,7 @@ class DialogPagesTest extends TestCase
 
     public function test_manual_reanalysis_refreshes_events(): void
     {
-        $dialog = Dialog::factory()->outcome(DialogOutcome::Purchased)->withScript([['c', 0, 'Дорого']])->create();
+        $dialog = Dialog::factory()->outcome(DialogOutcome::NotPurchased)->withScript([['c', 0, 'Дорого']])->create();
         $this->assertSame(0, $dialog->events()->count());
 
         $this->actingAs($this->analyst())
@@ -113,6 +113,44 @@ class DialogPagesTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame(['price_objection', 'unanswered_client'], $dialog->events()->with('rule')->get()->pluck('rule.code')->sort()->values()->all());
+    }
+
+    public function test_purchased_dialog_ending_with_client_thanks_is_not_a_lost_lead(): void
+    {
+        $dialog = Dialog::factory()->outcome(DialogOutcome::Purchased)->withScript([
+            ['c', 0, 'Здравствуйте, выставьте счёт'],
+            ['m', 5, 'Добрый день! Счёт отправил'],
+            ['c', 30, 'Оплатил, спасибо!'],
+        ])->create();
+
+        $this->actingAs($this->analyst())->post("/dialogs/{$dialog->id}/analyze");
+
+        $this->assertSame([], $dialog->events()->with('rule')->get()->pluck('rule.code')->all());
+    }
+
+    public function test_dialogs_without_messages_are_listed_last(): void
+    {
+        $empty = Dialog::factory()->create(['title' => 'Пустой диалог', 'last_message_at' => null]);
+
+        $this->actingAs($this->analyst())
+            ->get('/dialogs?page=1')
+            ->assertInertia(fn (Assert $page) => $page->where('dialogs.data.0.title', fn ($title) => $title !== 'Пустой диалог'));
+
+        $this->actingAs($this->analyst())
+            ->get('/dialogs?page=1')
+            ->assertInertia(fn (Assert $page) => $page->where('dialogs.meta.total', 13));
+
+        $lastPage = (int) ceil(13 / 15);
+        $this->actingAs($this->analyst())
+            ->get("/dialogs?page={$lastPage}")
+            ->assertInertia(fn (Assert $page) => $page->where('dialogs.data.12.id', $empty->id));
+    }
+
+    public function test_search_for_zero_is_a_real_filter(): void
+    {
+        $this->actingAs($this->analyst())
+            ->get('/dialogs?search=0')
+            ->assertInertia(fn (Assert $page) => $page->has('dialogs.data', 0));
     }
 
     public function test_manual_reanalysis_warns_about_broken_rules(): void

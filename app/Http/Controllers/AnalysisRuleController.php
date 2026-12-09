@@ -9,8 +9,10 @@ use App\Http\Requests\AnalysisRuleRequest;
 use App\Http\Resources\AnalysisRuleResource;
 use App\Jobs\ReanalyzeAllDialogs;
 use App\Models\AnalysisRule;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,18 +20,21 @@ class AnalysisRuleController extends Controller
 {
     public function __construct(private readonly DetectorRegistry $registry) {}
 
-    public function index(Request $request): Response
+    public function index(): Response
     {
+        // Порядок только по названию: после включения или выключения строка остаётся на месте.
         $rules = AnalysisRule::query()
-            ->withCount('events')
-            ->orderByDesc('is_enabled')
+            ->withCount([
+                'events',
+                'events as dialogs_count' => fn (Builder $q) => $q->select(DB::raw('count(distinct dialog_id)')),
+            ])
             ->orderBy('name')
             ->get();
 
         return Inertia::render('rules/Index', [
             'rules' => AnalysisRuleResource::collection($rules)->resolve(),
             'detectors' => $this->registry->describe(),
-            'can' => ['manage' => $request->user()->can('create', AnalysisRule::class)],
+            'can' => ['manage' => Gate::allows('create', AnalysisRule::class)],
         ]);
     }
 

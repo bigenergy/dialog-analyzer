@@ -10,11 +10,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Строка списка диалогов.
  *
  * @mixin Dialog
+ *
+ * @property-read int $messages_count
+ * @property-read int $high_events_count
+ * @property-read int $medium_events_count
+ * @property-read int $low_events_count
  */
 class DialogListResource extends JsonResource
 {
     use PresentsEnums;
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(Request $request): array
     {
         return [

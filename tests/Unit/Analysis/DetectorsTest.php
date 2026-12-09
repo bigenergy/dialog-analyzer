@@ -89,6 +89,17 @@ class DetectorsTest extends TestCase
         $this->assertCount(1, $this->detect(new ClientSilenceDetector, $statement, ['require_question' => false]));
     }
 
+    public function test_question_mark_inside_a_link_is_not_a_question(): void
+    {
+        $link = $this->transcript([['c', 0, 'Интересно'], ['m', 5, 'Оплата здесь: https://pay.example.com/order?id=5']]);
+        $question = $this->transcript([['c', 0, 'Интересно'], ['m', 5, 'Удобно созвониться?!']]);
+        $middle = $this->transcript([['c', 0, 'Интересно'], ['m', 5, 'Когда удобно созвониться? Пришлю приглашение.']]);
+
+        $this->assertSame([], $this->detect(new ClientSilenceDetector, $link));
+        $this->assertCount(1, $this->detect(new ClientSilenceDetector, $question));
+        $this->assertCount(1, $this->detect(new ClientSilenceDetector, $middle));
+    }
+
     public function test_client_silence_needs_client_to_have_written_before(): void
     {
         $coldMessage = $this->transcript([['m', 0, 'Здравствуйте! Интересно наше предложение?']]);

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -33,11 +34,16 @@ class HandleInertiaRequests extends Middleware
                     'is_admin' => $user->isAdmin(),
                 ] : null,
             ],
-            'flash' => fn () => [
-                'success' => $request->session()->get('success'),
-                'warning' => $request->session()->get('warning'),
-                'error' => $request->session()->get('error'),
-            ],
+            'flash' => function () use ($request) {
+                $messages = [
+                    'success' => $request->session()->get('success'),
+                    'warning' => $request->session()->get('warning'),
+                    'error' => $request->session()->get('error'),
+                ];
+
+                // id отличает новое сообщение от того же, восстановленного из истории браузера.
+                return ['id' => array_filter($messages) ? (string) Str::uuid() : null, ...$messages];
+            },
         ];
     }
 }

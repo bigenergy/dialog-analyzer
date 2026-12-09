@@ -20,7 +20,7 @@ class AuthenticatedSessionController extends Controller
             // Логины демо-пользователей показываются только при APP_DEMO_CREDENTIALS=true.
             'demoCredentials' => config('app.demo_credentials') ? [
                 ['email' => 'admin@example.com', 'password' => UserSeeder::PASSWORD, 'role' => 'Администратор: правила можно менять'],
-                ['email' => 'analyst@example.com', 'password' => UserSeeder::PASSWORD, 'role' => 'Аналитик: только просмотр'],
+                ['email' => 'analyst@example.com', 'password' => UserSeeder::PASSWORD, 'role' => 'Аналитик: просмотр, правила не меняет'],
             ] : [],
         ]);
     }

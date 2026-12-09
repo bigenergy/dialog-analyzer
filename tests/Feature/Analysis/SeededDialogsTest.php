@@ -2,6 +2,10 @@
 
 namespace Tests\Feature\Analysis;
 
+use App\Analysis\Support\KeywordMatcher;
+use App\Enums\Severity;
+use App\Models\AnalysisRule;
+use App\Models\Client;
 use App\Models\Dialog;
 use App\Models\DialogEvent;
 use Database\Seeders\DatabaseSeeder;
@@ -32,13 +36,28 @@ class SeededDialogsTest extends TestCase
         $this->assertEquals($expected->sortKeys()->all(), $actual->sortKeys()->all());
     }
 
-    public function test_seeders_are_idempotent(): void
+    public function test_seeders_are_idempotent_and_keep_admin_changes(): void
     {
         $this->seed(DatabaseSeeder::class);
-        $counts = [Dialog::query()->count(), DialogEvent::query()->count()];
+        $counts = [Dialog::query()->count(), Client::query()->count(), DialogEvent::query()->count()];
+        AnalysisRule::query()->where('code', 'slow_response')->update(['severity' => 'high']);
 
         $this->artisan('demo:seed-if-empty')->assertSuccessful();
+        $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame($counts, [Dialog::query()->count(), DialogEvent::query()->count()]);
+        $this->assertSame($counts, [Dialog::query()->count(), Client::query()->count(), DialogEvent::query()->count()]);
+        $this->assertSame(Severity::High, AnalysisRule::query()->where('code', 'slow_response')->sole()->severity);
+    }
+
+    public function test_greeting_rule_recognizes_common_greetings(): void
+    {
+        $rules = require database_path('seeders/data/rules.php');
+        $keywords = collect($rules)->firstWhere('code', 'no_greeting')['params']['keywords'];
+        $matcher = new KeywordMatcher($keywords);
+
+        foreach (['Здравствуйте!', 'Добрый день', 'Доброго дня', 'Доброе утро', 'Доброй ночи', 'Привет', 'Здрасьте', 'Приветствую'] as $greeting) {
+            $this->assertNotSame([], $matcher->matches($greeting), $greeting);
+        }
+        $this->assertSame([], $matcher->matches('Счёт отправил'));
     }
 }

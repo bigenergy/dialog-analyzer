@@ -14,6 +14,9 @@ class AnalysisRuleResource extends JsonResource
 {
     use PresentsEnums;
 
+    /**
+     * @return array<string, mixed>
+     */
     public function toArray(Request $request): array
     {
         $registry = app(DetectorRegistry::class);
@@ -35,6 +38,7 @@ class AnalysisRuleResource extends JsonResource
             'params' => (object) $this->params,
             'is_enabled' => $this->is_enabled,
             'events_count' => $this->whenCounted('events'),
+            'dialogs_count' => $this->whenCounted('dialogs'),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }

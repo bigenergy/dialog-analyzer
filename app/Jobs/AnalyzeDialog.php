@@ -4,14 +4,18 @@ namespace App\Jobs;
 
 use App\Analysis\DialogAnalyzer;
 use App\Models\Dialog;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Анализ одного диалога в фоне. Уникальна по диалогу: если задача уже в очереди, вторая не добавится.
  */
-class AnalyzeDialog implements ShouldBeUnique, ShouldQueue
+/**
+ * Уникальность снимается, когда задача начала выполняться: если правила изменились во время анализа,
+ * новая задача для того же диалога встанет в очередь и пересчитает его уже по новым правилам.
+ */
+class AnalyzeDialog implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 

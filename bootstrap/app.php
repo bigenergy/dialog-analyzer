@@ -27,8 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
             $status = $response->getStatusCode();
 
+            // 303, а не 302: иначе браузер повторит PUT/PATCH на адрес возврата и получит 405.
+            // HandleInertiaRequests эту замену не сделает: исключение CSRF рендерится раньше него.
             if ($status === 419) {
-                return back()->with('error', 'Страница устарела. Обновите её и повторите действие.');
+                return back(303)->with('error', 'Страница устарела. Обновите её и повторите действие.');
             }
 
             if (! config('app.debug') && in_array($status, [403, 404, 429, 500, 503], true)) {

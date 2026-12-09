@@ -95,6 +95,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => 'prefer',
+            // Laravel пишет время строкой без пояса: сессия в UTC, чтобы timestamptz не зависел от настроек сервера.
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [
