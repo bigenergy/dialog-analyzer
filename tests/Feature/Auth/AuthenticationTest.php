@@ -27,7 +27,7 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertRedirect(route('dialogs.index', absolute: false));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password()
@@ -49,6 +49,21 @@ class AuthenticationTest extends TestCase
         $response = $this->actingAs($user)->post('/logout');
 
         $this->assertGuest();
-        $response->assertRedirect('/');
+        $response->assertRedirect('/login');
+    }
+
+    public function test_registration_and_password_reset_are_disabled(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->get('/forgot-password')->assertNotFound();
+    }
+
+    public function test_demo_credentials_are_shown_only_when_enabled(): void
+    {
+        config(['app.demo_credentials' => false]);
+        $this->get('/login')->assertInertia(fn ($page) => $page->where('demoCredentials', []));
+
+        config(['app.demo_credentials' => true]);
+        $this->get('/login')->assertInertia(fn ($page) => $page->has('demoCredentials', 2));
     }
 }

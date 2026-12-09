@@ -54,7 +54,6 @@ class AnalysisRuleRequest extends FormRequest
 
         foreach ($this->parameterDefinitions() as $definition) {
             $attributes["params.{$definition->name}"] = mb_strtolower($definition->label);
-            $attributes["params.{$definition->name}.*"] = 'элемент списка «'.mb_strtolower($definition->label).'»';
         }
 
         return $attributes;
@@ -62,9 +61,22 @@ class AnalysisRuleRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
+        $messages = [
             'code.regex' => 'Код: латинские строчные буквы, цифры и «_», начинается с буквы.',
         ];
+
+        // Ошибки отдельных строк списка формулируем про список целиком: в форме это одно поле.
+        foreach ($this->parameterDefinitions() as $definition) {
+            if ($definition->type === ParamType::Keywords) {
+                $label = mb_strtolower($definition->label);
+                $messages["params.{$definition->name}.*.distinct"] = "В поле «{$label}» есть повторяющиеся строки.";
+                $messages["params.{$definition->name}.*.min"] = "Каждая строка поля «{$label}» — не короче :min символов.";
+                $messages["params.{$definition->name}.*.max"] = "Каждая строка поля «{$label}» — не длиннее :max символов.";
+                $messages["params.{$definition->name}.*.string"] = "Поле «{$label}» должно содержать текст.";
+            }
+        }
+
+        return $messages;
     }
 
     /**
@@ -104,8 +116,9 @@ class AnalysisRuleRequest extends FormRequest
         $data = $this->validated();
         $params = [];
 
+        // resolve() приводит типы так же, как анализатор: «45» из формы сохраняется числом 45.
         foreach ($this->parameterDefinitions() as $definition) {
-            $params[$definition->name] = $data['params'][$definition->name];
+            $params[$definition->name] = $definition->resolve($data['params'][$definition->name] ?? null);
         }
 
         return [

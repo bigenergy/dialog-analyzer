@@ -42,7 +42,7 @@ return new class extends Migration
         });
 
         DB::statement('ALTER TABLE messages ADD CONSTRAINT messages_position_positive CHECK (position > 0)');
-        DB::statement("ALTER TABLE messages ADD CONSTRAINT messages_body_not_blank CHECK (length(btrim(body)) > 0)");
+        DB::statement('ALTER TABLE messages ADD CONSTRAINT messages_body_not_blank CHECK (length(btrim(body)) > 0)');
     }
 
     public function down(): void

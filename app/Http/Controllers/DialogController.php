@@ -92,9 +92,10 @@ class DialogController extends Controller
             ->keyBy(fn (DialogEvent $row) => $row->severity->value);
 
         $topRules = AnalysisRule::query()
+            ->whereHas('events')
             ->withCount('events')
-            ->having('events_count', '>', 0)
             ->orderByDesc('events_count')
+            ->orderBy('name')
             ->limit(5)
             ->get(['id', 'name', 'severity'])
             ->map(fn (AnalysisRule $rule) => [

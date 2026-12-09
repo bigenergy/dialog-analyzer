@@ -30,7 +30,9 @@ COPY --from=vendor /app /app
 COPY --from=assets /app/public/build /app/public/build
 COPY docker/entrypoint.sh /usr/local/bin/app-entrypoint
 
+# Конфигурация приходит только из переменных окружения; пустой .env нужен artisan test, который его читает.
 RUN chmod +x /usr/local/bin/app-entrypoint \
+    && touch .env \
     && php artisan package:discover --ansi \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app \
     && chown -R www-data:www-data storage bootstrap/cache

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\ManagerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Manager extends Model
 {
-    /** @use HasFactory<\Database\Factories\ManagerFactory> */
+    /** @use HasFactory<ManagerFactory> */
     use HasFactory;
 
     protected $fillable = ['name', 'email'];

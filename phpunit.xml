@@ -18,9 +18,15 @@
         </include>
     </source>
     <php>
-        <!-- force="true": значения перекрывают переменные окружения контейнера, тесты не трогают рабочую базу -->
+        <!--
+            В контейнере DB_DATABASE и другие переменные заданы окружением. Laravel читает их сначала
+            из $_SERVER, поэтому значения для тестов дублируются в <server>; <env force> перекрывает getenv().
+            Дополнительно tests/TestCase.php отказывается работать с базой без суффикса _test.
+        -->
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_DEBUG" value="true" force="true"/>
+        <!-- Ключ только для тестов, к рабочим данным отношения не имеет -->
+        <env name="APP_KEY" value="base64:QfvXGi8DRFHjaoKZPu2Jxnz+xsDXQHqlkVdTgN4vPJ8=" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array" force="true"/>
@@ -32,5 +38,14 @@
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <server name="APP_ENV" value="testing"/>
+        <server name="APP_DEBUG" value="true"/>
+        <server name="APP_KEY" value="base64:QfvXGi8DRFHjaoKZPu2Jxnz+xsDXQHqlkVdTgN4vPJ8="/>
+        <server name="CACHE_STORE" value="array"/>
+        <server name="DB_CONNECTION" value="pgsql"/>
+        <server name="DB_DATABASE" value="dialogs_test"/>
+        <server name="LOG_CHANNEL" value="null"/>
+        <server name="QUEUE_CONNECTION" value="sync"/>
+        <server name="SESSION_DRIVER" value="array"/>
     </php>
 </phpunit>

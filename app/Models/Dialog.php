@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Channel;
 use App\Enums\DialogOutcome;
+use Database\Factories\DialogFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,7 +24,7 @@ use Illuminate\Support\Carbon;
  */
 class Dialog extends Model
 {
-    /** @use HasFactory<\Database\Factories\DialogFactory> */
+    /** @use HasFactory<DialogFactory> */
     use HasFactory;
 
     protected $fillable = [

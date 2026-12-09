@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DialogOutcome;
 use App\Enums\Severity;
+use Database\Factories\AnalysisRuleFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class AnalysisRule extends Model
 {
-    /** @use HasFactory<\Database\Factories\AnalysisRuleFactory> */
+    /** @use HasFactory<AnalysisRuleFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -65,6 +66,33 @@ class AnalysisRule extends Model
             get: fn (?string $value) => $value === null ? [] : (json_decode($value, true) ?: []),
             set: fn (array $value) => json_encode((object) $value, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * PostgreSQL хранит jsonb в своём формате (пробелы, порядок ключей), поэтому сырые строки
+     * до и после сохранения различаются. Сравниваем параметры по содержимому, иначе
+     * сохранение без изменений считалось бы изменением и запускало лишний переанализ.
+     */
+    public function originalIsEquivalent($key): bool
+    {
+        if ($key !== 'params') {
+            return parent::originalIsEquivalent($key);
+        }
+
+        return self::canonical($this->params) === self::canonical($this->getOriginal('params') ?? []);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $value
+     * @return array<array-key, mixed>
+     */
+    private static function canonical(array $value): array
+    {
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map(fn ($item) => is_array($item) ? self::canonical($item) : $item, $value);
     }
 
     /** @return HasMany<DialogEvent, $this> */

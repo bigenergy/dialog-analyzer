@@ -51,7 +51,7 @@ return [
     [
         'title' => 'Отказ: клиент ушёл к конкуренту',
         'manager' => 'Екатерина Белова',
-        'client' => ['name' => 'Сергей Волков', 'contact' => 'Авито, профиль 4821'],
+        'client' => ['name' => 'Сергей Волков', 'contact' => 'avito.ru/user/4821'],
         'channel' => 'avito',
         'outcome' => 'not_purchased',
         'starts' => ['days_ago' => 2, 'time' => '11:40'],
@@ -108,7 +108,7 @@ return [
     [
         'title' => 'Долгие ответы менеджера',
         'manager' => 'Дмитрий Орлов',
-        'client' => ['name' => 'Руслан Хайруллин', 'contact' => 'Чат на сайте'],
+        'client' => ['name' => 'Руслан Хайруллин', 'contact' => 'ruslan.kh@example.com'],
         'channel' => 'site',
         'outcome' => 'not_purchased',
         'starts' => ['days_ago' => 5, 'time' => '12:00'],
@@ -141,7 +141,7 @@ return [
     [
         'title' => 'Конфликт: грубость менеджера',
         'manager' => 'Максим Гусев',
-        'client' => ['name' => 'Виктор Лебедев', 'contact' => 'Авито, профиль 7710'],
+        'client' => ['name' => 'Виктор Лебедев', 'contact' => 'avito.ru/user/7710'],
         'channel' => 'avito',
         'outcome' => 'not_purchased',
         'starts' => ['days_ago' => 2, 'time' => '17:45'],
@@ -195,7 +195,7 @@ return [
     [
         'title' => 'Жалоба, которую отработали',
         'manager' => 'Екатерина Белова',
-        'client' => ['name' => 'Ольга Федорова', 'contact' => 'Чат на сайте'],
+        'client' => ['name' => 'Ольга Федорова', 'contact' => 'olga.fedorova@example.com'],
         'channel' => 'site',
         'outcome' => 'purchased',
         'starts' => ['days_ago' => 8, 'time' => '10:20'],

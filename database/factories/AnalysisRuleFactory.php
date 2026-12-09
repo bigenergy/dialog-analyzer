@@ -3,10 +3,11 @@
 namespace Database\Factories;
 
 use App\Enums\Severity;
+use App\Models\AnalysisRule;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\AnalysisRule>
+ * @extends Factory<AnalysisRule>
  */
 class AnalysisRuleFactory extends Factory
 {
